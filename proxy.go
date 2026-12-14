@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -43,6 +44,8 @@ type launchChoice struct {
 var proxyModelAliases = []string{"opus", "sonnet", "haiku", "fable"}
 
 type proxyConfig struct {
+	// Share one snapshot across menu previews, preflight and fallback.
+	modelRoles     func() (modelRoles, error)
 	Provider       string            `json:"provider,omitempty"`
 	AuthMode       string            `json:"auth_mode,omitempty"`
 	AuthProfile    string            `json:"auth_profile,omitempty"`
@@ -109,6 +112,7 @@ func decodeDotfile(path string, b []byte) (folderConfig, error) {
 		}
 	}
 	if folder.Proxy != nil {
+		folder.Proxy.modelRoles = sync.OnceValues(loadModelRoles)
 		if err := validateProxy(folder.Proxy, filepath.Dir(path)); err != nil {
 			return folderConfig{}, fmt.Errorf("invalid .ccenv at %s: %w", path, err)
 		}
@@ -342,7 +346,15 @@ func confirmDirect(input io.Reader, output io.Writer, cause error, name string, 
 }
 
 func proxyForAccount(p proxyConfig, configName, accountName string) (proxyConfig, error) {
-	if configName == accountName {
+	var roles modelRoles
+	if poolRoute(accountName) && p.modelRoles != nil {
+		var err error
+		roles, err = p.modelRoles()
+		if err != nil {
+			return proxyConfig{}, err
+		}
+	}
+	if configName == accountName && roles == nil {
 		return p, nil
 	}
 	rewrite := func(model string) (string, error) {
@@ -372,6 +384,9 @@ func proxyForAccount(p proxyConfig, configName, accountName string) (proxyConfig
 		}
 	}
 	p.DefaultModels = defaults
+	if roles != nil {
+		return roles.apply(p, accountName)
+	}
 	return p, nil
 }
 

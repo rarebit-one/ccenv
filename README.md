@@ -348,6 +348,22 @@ Copyright (C) 2026 Rarebit One.
 Licensed under the GNU General Public License, version 3 or (at your option)
 any later version. See [LICENSE](LICENSE).
 
+### Shared model roles for pooled launches
+
+To opt in, provision `model-roles.json` beside the ccenv config file
+(`~/.config/ccenv/model-roles.json` on Linux by default). This also follows
+`CCENV_CONFIG` when set. Existing selectors stay unchanged. Removing the file
+restores selector defaults on the next launch.
+
+For routes ending in `-pool` or `-fallback`, ccenv replaces all four alias
+defaults with the approved IDs under the selected route. If the selector's
+startup model matches one old default, startup follows that role. Multiple
+matches stop the launch. A distinct startup pin stays in place. Explicit Claude
+arguments such as `--model fundbright-pool/claude-opus-5-5` pass through unchanged.
+
+See [the snapshot format and file checks](docs/behavior.md#shared-model-roles-for-pooled-launches)
+before provisioning. ccenv reads the local file only.
+
 ### Account model defaults on a shared gateway
 
 The optional `proxy.default_models` object maps `sonnet`, `opus`, `haiku`, and
