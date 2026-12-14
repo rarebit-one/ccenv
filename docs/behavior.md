@@ -14,6 +14,28 @@ The directory search includes the current directory and walks to the filesystem 
 
 An empty, invalid, or unknown selector is an error. `ccenv` does not fall back to a parent selector or global default in that case. With no selector and no default, it also stops. This prevents an unnoticed typo from launching another account.
 
+### Offline menu preview
+
+Run `ccenv preview --require-selector /work/team/.ccenv --json` from the
+workspace or a subdirectory. Both flags are required. The selector must be
+the exact nearest physical selector that a bound `run` accepts. The command
+requires named launches and preserves their order.
+
+```json
+{"choices":[{"name":"local","home":"/home/me/.claude-team","route":"","model":"","models":{},"gateway":false}]}
+```
+
+`home` is the registered configuration directory. `gateway` indicates gateway
+token authentication. Proxy choices report their selected route, startup
+model and configured role mappings after applying the local role catalogue.
+Only concrete route-prefixed Claude IDs can be shown. Missing optional roles
+are omitted. An invalid choice stops the whole preview before output.
+
+Preview reads local configuration only. It does not open key files, query
+account membership, verify logins, check availability or start Claude. It
+never returns account emails or proxy endpoints. Run repeats selector checks
+and performs the usual authentication and preflight.
+
 ### Folder proxy settings
 
 A `.ccenv` can also contain one JSON object:

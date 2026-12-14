@@ -17,6 +17,8 @@ type launchPreview struct {
 	AuthSource    string
 	ProxyRoute    string
 	ProxyModel    string
+	ProxyModels   map[string]string
+	Gateway       bool
 	ProxyEndpoint string
 	Members       []string
 	MembersKnown  bool
@@ -79,10 +81,12 @@ func previewLaunch(c config, s selection, p profile, choice launchChoice) (launc
 			return launchPreview{}, err
 		}
 		preview.ProxyModel = proxy.Model
+		preview.ProxyModels = proxy.DefaultModels
 		if strings.HasPrefix(proxy.Model, routeName+"/") {
 			preview.ProxyRoute = routeName
 		}
 		if s.Proxy.AuthMode != "claudeai" || choice.GatewayAuth || c.ProxyOnly {
+			preview.Gateway = true
 			preview.AuthSource = "gateway client token; no local account selected"
 		}
 	}

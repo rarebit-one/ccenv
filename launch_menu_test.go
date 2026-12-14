@@ -66,6 +66,7 @@ func TestConfiguredPoolFallbackRequiresMatchingLaunch(t *testing.T) {
 
 func TestPoolLaunchCanSelectAnotherConfigHome(t *testing.T) {
 	root := t.TempDir()
+	t.Setenv("CCENV_CONFIG", filepath.Join(root, "config.json"))
 	familyHome := filepath.Join(root, "family-home")
 	sidekickHome := filepath.Join(root, "sidekick-home")
 	c := config{ProxyOnly: true, Profiles: map[string]profile{

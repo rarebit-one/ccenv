@@ -294,6 +294,7 @@ profile's Desktop running. The launcher commands are Linux-only.
 | `ccenv run -- [CLAUDE_ARGS...]` | Launch Claude with the selected profile, forwarding arguments unchanged. |
 | `ccenv run --profile NAME -- [CLAUDE_ARGS...]` | Launch once with an explicit profile. |
 | `ccenv run --account NAME -- [CLAUDE_ARGS...]` | Use the selected config with another registered profile's pinned credentials. |
+| `ccenv preview --require-selector PATH --json` | List named choices and resolved models without contacting a gateway or Claude. |
 | `ccenv run --choice NAME -- [CLAUDE_ARGS...]` | Select a named launch from the folder's `.ccenv` without the menu. |
 | `ccenv run --proxy-route NAME -- [CLAUDE_ARGS...]` | Change the proxy model route for one launch, preserving the folder's authentication mode and without direct fallback. |
 | `ccenv run --proxy-route NAME --gateway-auth -- [CLAUDE_ARGS...]` | Use the proxy client token for that route without a local Claude login or plan usage bars. |
