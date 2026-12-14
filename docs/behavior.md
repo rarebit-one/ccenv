@@ -321,6 +321,48 @@ remove a file.
 - `ccenv` selects accounts at process launch. It does not switch a running Claude session or rotate accounts on usage limits.
 - Profile directories isolate user-level data as supported by `CLAUDE_CONFIG_DIR`; project and managed settings may still apply to the same working directory.
 
+### Shared model roles for pooled launches
+
+To opt in, provision `model-roles.json` beside the ccenv config file
+(`~/.config/ccenv/model-roles.json` on Linux by default). This also follows
+`CCENV_CONFIG` when set. Existing selectors stay unchanged. Removing the file
+restores selector defaults on the next launch.
+
+For routes ending in `-pool` or `-fallback`, ccenv replaces all four alias
+defaults with the approved IDs under the selected route. If the selector's
+startup model matches one old default, startup follows that role. Multiple
+matches stop the launch. A distinct startup pin stays in place. Explicit Claude
+arguments such as `--model fundbright-pool/claude-opus-5-5` pass through unchanged.
+
+Provision the authenticated Family `GET /v1/model-roles` response as a local
+snapshot. For example, a version 1 file could contain
+
+```json
+{
+  "version": 1,
+  "revision": 1,
+  "roles": {
+    "opus": "claude-opus-5-5",
+    "sonnet": "claude-sonnet-4-6",
+    "haiku": "claude-haiku-4-5-20251001",
+    "fable": "claude-fable-5-1"
+  }
+}
+```
+
+Use a user-owned regular file (recommended mode `0600`) and replace it
+atomically. Symlinks, group or other write access, files over 16 KiB, duplicate
+or unexpected fields, nonpositive or noninteger revisions, and incomplete,
+aliased or route-prefixed model IDs stop pooled selection. The provisioner
+owns authentication and revision freshness. ccenv reads one local snapshot
+per selector and never fetches roles or stores a catalogue credential.
+
+The existing selector prefix checks still apply. Previews, gateway model
+checks, picker settings, Sonnet subagents and configured fallback share the
+same snapshot. A selector without a Fable default also receives the catalogue's
+Fable mapping. Direct launches and ordinary account routes keep their existing
+settings. A pinned launch still requires the exact nearest selector.
+
 ### Account model defaults on a shared gateway
 
 The optional `proxy.default_models` object maps `sonnet`, `opus`, `haiku`, and
