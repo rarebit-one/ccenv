@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -194,7 +195,7 @@ func usage() {
   ccenv list [--json]                     List registered profiles
   ccenv discover                          Find unregistered Claude config directories
   ccenv check                             Verify logins and flag duplicate accounts
-  ccenv run [--profile <name>] [--choice <name>] [--account <name>] [--proxy-route <name>] [--gateway-auth] [--ignore-pin] [--direct] -- [args]
+  ccenv run [--profile <name> | --require-selector <absolute-path>] [--choice <name>] [--account <name>] [--proxy-route <name>] [--gateway-auth] [--ignore-pin] [--direct] -- [args]
                                            Launch Claude Code
   ccenv desktop [--profile <name>] [-- args]
                                            Launch Claude Desktop with the profile's own app data
@@ -768,11 +769,7 @@ func setLocal(name string) error {
 	return nil
 }
 
-func parseLegacyDotfile(path string) (string, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
+func parseLegacyDotfile(path string, b []byte) (string, error) {
 	name := ""
 	for _, line := range strings.Split(string(b), "\n") {
 		line = strings.TrimSpace(strings.SplitN(line, "#", 2)[0])
@@ -808,27 +805,7 @@ func selectProfile(c config, cwd, override string) (selection, error) {
 			if err != nil {
 				return selection{}, err
 			}
-			if _, err := requireProfile(c, folder.Profile); err != nil {
-				return selection{}, fmt.Errorf("%s: %w", path, err)
-			}
-			if folder.Account != "" {
-				if _, err := requireProfile(c, folder.Account); err != nil {
-					return selection{}, fmt.Errorf("%s: account: %w", path, err)
-				}
-			}
-			for _, choice := range folder.Launches {
-				if choice.Profile != "" {
-					if _, err := requireProfile(c, choice.Profile); err != nil {
-						return selection{}, fmt.Errorf("%s: launch %s: %w", path, choice.Name, err)
-					}
-				}
-				if choice.Account != "" {
-					if _, err := requireProfile(c, choice.Account); err != nil {
-						return selection{}, fmt.Errorf("%s: launch %s: %w", path, choice.Name, err)
-					}
-				}
-			}
-			return selection{Name: folder.Profile, Source: path, Account: folder.Account, Launches: folder.Launches, Proxy: folder.Proxy}, nil
+			return folderSelection(c, path, folder)
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return selection{}, err
 		}
@@ -858,12 +835,93 @@ func selectProfile(c config, cwd, override string) (selection, error) {
 	return selection{Name: c.Default, Source: "global default"}, nil
 }
 
-func selected(c config, override string) (selection, profile, error) {
+func folderSelection(c config, path string, folder folderConfig) (selection, error) {
+	if _, err := requireProfile(c, folder.Profile); err != nil {
+		return selection{}, fmt.Errorf("%s: %w", path, err)
+	}
+	if folder.Account != "" {
+		if _, err := requireProfile(c, folder.Account); err != nil {
+			return selection{}, fmt.Errorf("%s: account: %w", path, err)
+		}
+	}
+	for _, choice := range folder.Launches {
+		if choice.Profile != "" {
+			if _, err := requireProfile(c, choice.Profile); err != nil {
+				return selection{}, fmt.Errorf("%s: launch %s: %w", path, choice.Name, err)
+			}
+		}
+		if choice.Account != "" {
+			if _, err := requireProfile(c, choice.Account); err != nil {
+				return selection{}, fmt.Errorf("%s: launch %s: %w", path, choice.Name, err)
+			}
+		}
+	}
+	return selection{Name: folder.Profile, Source: path, Account: folder.Account, Launches: folder.Launches, Proxy: folder.Proxy}, nil
+}
+
+// Resolve the physical cwd and read only the pinned file. Even a dangling
+// nearer symlink masks a parent selector. Never consult the home fallback.
+func requiredSelection(c config, cwd, required string) (selection, error) {
+	if !filepath.IsAbs(required) || filepath.Clean(required) != required || filepath.Base(required) != ".ccenv" {
+		return selection{}, errors.New("--require-selector needs a clean absolute .ccenv path")
+	}
+	dir, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return selection{}, err
+	}
+	for {
+		path := filepath.Join(dir, ".ccenv")
+		info, err := os.Lstat(path)
+		if err == nil {
+			if path != required {
+				return selection{}, fmt.Errorf("nearest selector %s differs from required selector %s", path, required)
+			}
+			if !info.Mode().IsRegular() {
+				return selection{}, errors.New("required selector must be a regular file")
+			}
+			f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+			if err != nil {
+				return selection{}, err
+			}
+			defer f.Close()
+			actual, err := f.Stat()
+			if err != nil {
+				return selection{}, err
+			}
+			if !os.SameFile(info, actual) {
+				return selection{}, errors.New("required selector changed during open")
+			}
+			data, err := io.ReadAll(f)
+			if err != nil {
+				return selection{}, err
+			}
+			folder, err := decodeDotfile(path, data)
+			if err != nil {
+				return selection{}, err
+			}
+			return folderSelection(c, path, folder)
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return selection{}, err
+		}
+		if path == required || dir == filepath.Dir(dir) {
+			return selection{}, fmt.Errorf("required selector %s not found in working directory ancestry", required)
+		}
+		dir = filepath.Dir(dir)
+	}
+}
+
+func selected(c config, override, required string) (selection, profile, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return selection{}, profile{}, err
 	}
-	s, err := selectProfile(c, cwd, override)
+	var s selection
+	if required != "" {
+		s, err = requiredSelection(c, cwd, required)
+	} else {
+		s, err = selectProfile(c, cwd, override)
+	}
 	if err != nil {
 		return s, profile{}, err
 	}
@@ -876,7 +934,7 @@ func current() error {
 	if err != nil {
 		return err
 	}
-	s, p, err := selected(c, "")
+	s, p, err := selected(c, "", "")
 	if err != nil {
 		return err
 	}
@@ -1001,6 +1059,7 @@ func refuseOverrideEnv() error {
 func run(args []string) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	name := fs.String("profile", "", "profile override")
+	required := fs.String("require-selector", "", "require this exact nearest .ccenv path")
 	choiceName := fs.String("choice", "", "named launch from the folder selector")
 	account := fs.String("account", "", "registered account profile whose credentials to use")
 	proxyRoute := fs.String("proxy-route", "", "proxy model route for this launch")
@@ -1009,6 +1068,20 @@ func run(args []string) error {
 	direct := fs.Bool("direct", false, "skip the folder proxy and use the pinned direct login")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	var bound bool
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "require-selector" {
+			bound = true
+		}
+	})
+	if bound {
+		if *required == "" || *name != "" || *ignorePin {
+			return errors.New("--require-selector needs a path and conflicts with --profile and --ignore-pin")
+		}
+		if os.Getenv("ANTHROPIC_CUSTOM_HEADERS") != "" {
+			return errors.New("unset ANTHROPIC_CUSTOM_HEADERS before a selector-bound run")
+		}
 	}
 	if *choiceName != "" && (!validName.MatchString(*choiceName) || *name != "" || *account != "" || *proxyRoute != "" || *gatewayAuth || *direct || *ignorePin) {
 		return errors.New("--choice requires a folder launch name and cannot be combined with other launch selection flags")
@@ -1027,7 +1100,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	s, p, err := selected(c, *name)
+	s, p, err := selected(c, *name, *required)
 	if err != nil {
 		return err
 	}

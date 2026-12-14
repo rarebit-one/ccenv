@@ -160,3 +160,55 @@ func TestSplitFromDefaultConfigCopiesHomeAccountCache(t *testing.T) {
 		t.Fatalf("overlay cache: %s, %v", b, err)
 	}
 }
+
+func TestRequiredSelection(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := filepath.Join(root, "child")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", root)
+	c := config{Default: "team", HomeSelector: true, Profiles: map[string]profile{"team": {Dir: root}}}
+	path := filepath.Join(root, ".ccenv")
+	reject := func(required string) {
+		t.Helper()
+		if s, err := requiredSelection(c, child, required); err == nil {
+			t.Fatalf("accepted %q: %+v", required, s)
+		}
+	}
+	reject(path)
+	if err := os.WriteFile(path, []byte("team"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := requiredSelection(c, child, path); err != nil || s.Source != path || s.Name != "team" {
+		t.Fatalf("%+v %v", s, err)
+	}
+	reject(".ccenv")
+	reject(filepath.Join(root, "other", ".ccenv"))
+	shadow := filepath.Join(child, ".ccenv")
+	if err := os.Symlink(path, shadow); err != nil {
+		t.Fatal(err)
+	}
+	reject(shadow)
+	reject(path)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	reject(path)
+}
+
+func TestBoundRunRejectsOverrides(t *testing.T) {
+	t.Setenv("CCENV_CONFIG", filepath.Join(t.TempDir(), "missing"))
+	for _, flag := range []string{"--profile=other", "--ignore-pin"} {
+		if err := run([]string{"--require-selector=/.ccenv", flag}); err == nil || !strings.Contains(err.Error(), "conflicts") {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("ANTHROPIC_CUSTOM_HEADERS", "override")
+	if err := run([]string{"--require-selector=/.ccenv"}); err == nil || !strings.Contains(err.Error(), "ANTHROPIC_CUSTOM_HEADERS") {
+		t.Fatal(err)
+	}
+}
