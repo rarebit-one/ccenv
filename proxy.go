@@ -59,8 +59,12 @@ func parseDotfile(path string) (folderConfig, error) {
 	if err != nil {
 		return folderConfig{}, err
 	}
+	return decodeDotfile(path, b)
+}
+
+func decodeDotfile(path string, b []byte) (folderConfig, error) {
 	if !strings.HasPrefix(strings.TrimSpace(string(b)), "{") {
-		name, err := parseLegacyDotfile(path)
+		name, err := parseLegacyDotfile(path, b)
 		return folderConfig{Profile: name}, err
 	}
 	var folder folderConfig

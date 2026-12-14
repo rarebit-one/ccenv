@@ -400,3 +400,13 @@ Missing routes, unsupported diagnostics, and gateway outages still follow the
 normal direct-fallback rules. A missing model can trigger the configured
 gateway fallback even when CLIProxyAPI does not return a structured cooldown
 diagnostic. ccenv does not automatically change local login accounts.
+
+## Selector-bound launches
+
+Launchers can use `ccenv run --require-selector /work/team/.ccenv --choice pool --`.
+The path must name the nearest regular selector in the physical working directory
+ancestry. Missing files, symlinks (including dangling nearer ones), profile or
+pin bypass overrides and inherited `ANTHROPIC_CUSTOM_HEADERS` stop the run.
+There is no home or global fallback. This binds a path, not its contents or an
+account policy. The caller must trust the selector and its containing directory.
+Normal named choices, account checks and proxy rules still apply.

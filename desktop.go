@@ -161,7 +161,7 @@ func desktop(args []string) error {
 	if err != nil {
 		return err
 	}
-	s, _, err := selected(c, *name)
+	s, _, err := selected(c, *name, "")
 	if err != nil {
 		return err
 	}
@@ -253,7 +253,7 @@ func desktopHandle(args []string) error {
 		}
 	}
 	if len(urls) == 0 {
-		s, _, err := selected(c, "")
+		s, _, err := selected(c, "", "")
 		if err != nil {
 			return err
 		}
