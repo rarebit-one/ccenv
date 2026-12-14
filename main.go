@@ -171,6 +171,8 @@ func dispatch(args []string) error {
 			return errors.New("usage: ccenv check")
 		}
 		return check()
+	case "preview":
+		return previewCommand(args[1:], os.Stdout)
 	case "run":
 		return run(args[1:])
 	case "help", "-h", "--help":
@@ -195,6 +197,8 @@ func usage() {
   ccenv list [--json]                     List registered profiles
   ccenv discover                          Find unregistered Claude config directories
   ccenv check                             Verify logins and flag duplicate accounts
+  ccenv preview --require-selector <absolute-path> --json
+                                           List named folder launches offline
   ccenv run [--profile <name> | --require-selector <absolute-path>] [--choice <name>] [--account <name>] [--proxy-route <name>] [--gateway-auth] [--ignore-pin] [--direct] -- [args]
                                            Launch Claude Code
   ccenv desktop [--profile <name>] [-- args]
